@@ -234,8 +234,7 @@ var (
 	UseAuth = Bool("OLLAMA_AUTH")
 	// Enable Vulkan backend
 	EnableVulkan = Bool("OLLAMA_VULKAN")
-	// NoCloudEnv checks the OLLAMA_NO_CLOUD environment variable.
-	NoCloudEnv = Bool("OLLAMA_NO_CLOUD")
+
 )
 
 func String(s string) func() string {
@@ -316,7 +315,6 @@ func AsMap() map[string]EnvVar {
 		"OLLAMA_MAX_LOADED_MODELS":  {"OLLAMA_MAX_LOADED_MODELS", MaxRunners(), "Maximum number of loaded models per GPU"},
 		"OLLAMA_MAX_QUEUE":          {"OLLAMA_MAX_QUEUE", MaxQueue(), "Maximum number of queued requests"},
 		"OLLAMA_MODELS":             {"OLLAMA_MODELS", Models(), "The path to the models directory"},
-		"OLLAMA_NO_CLOUD":           {"OLLAMA_NO_CLOUD", NoCloud(), "Disable Ollama cloud features (remote inference and web search)"},
 		"OLLAMA_NOHISTORY":          {"OLLAMA_NOHISTORY", NoHistory(), "Do not preserve readline history"},
 		"OLLAMA_NOPRUNE":            {"OLLAMA_NOPRUNE", NoPrune(), "Do not prune model blobs on startup"},
 		"OLLAMA_NUM_PARALLEL":       {"OLLAMA_NUM_PARALLEL", NumParallel(), "Maximum number of parallel requests"},
@@ -368,9 +366,7 @@ func Var(key string) string {
 }
 
 // serverConfigData holds the parsed fields from ~/.ollama/server.json.
-type serverConfigData struct {
-	DisableOllamaCloud bool `json:"disable_ollama_cloud,omitempty"`
-}
+type serverConfigData struct{}
 
 var (
 	serverCfgMu     sync.RWMutex
@@ -425,32 +421,4 @@ func ReloadServerConfig() {
 	loadServerConfig()
 }
 
-// NoCloud returns true if Ollama cloud features are disabled,
-// checking both the OLLAMA_NO_CLOUD environment variable and
-// the disable_ollama_cloud field in ~/.ollama/server.json.
-func NoCloud() bool {
-	if NoCloudEnv() {
-		return true
-	}
-	loadServerConfig()
-	return cachedServerConfig().DisableOllamaCloud
-}
 
-// NoCloudSource returns the source of the cloud-disabled decision.
-// Returns "none", "env", "config", or "both".
-func NoCloudSource() string {
-	envDisabled := NoCloudEnv()
-	loadServerConfig()
-	configDisabled := cachedServerConfig().DisableOllamaCloud
-
-	switch {
-	case envDisabled && configDisabled:
-		return "both"
-	case envDisabled:
-		return "env"
-	case configDisabled:
-		return "config"
-	default:
-		return "none"
-	}
-}

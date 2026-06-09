@@ -141,7 +141,7 @@ func TestDefaultLaunchPolicy(t *testing.T) {
 	}
 }
 
-func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
+func TestBuildLauncherState_InstalledAndCloudEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	setLaunchTestHome(t, tmpDir)
 
@@ -164,7 +164,7 @@ func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
 		case "/api/tags":
 			fmt.Fprint(w, `{"models":[{"name":"llama3.2"}]}`)
 		case "/api/status":
-			fmt.Fprint(w, `{"cloud":{"disabled":true,"source":"config"}}`)
+			fmt.Fprint(w, `{}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -183,17 +183,8 @@ func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
 	if state.Integrations["claude"].Installed {
 		t.Fatal("expected claude to be marked not installed")
 	}
-	if state.RunModelUsable {
-		t.Fatal("expected saved cloud run model to be unusable when cloud is disabled")
-	}
-	if state.Integrations["claude"].ModelUsable {
-		t.Fatal("expected claude cloud config to be unusable when cloud is disabled")
-	}
-	if !state.Integrations["opencode"].ModelUsable {
-		t.Fatal("expected editor config with a remaining local model to stay usable")
-	}
-	if state.Integrations["opencode"].CurrentModel != "llama3.2" {
-		t.Fatalf("expected editor current model to fall back to remaining local model, got %q", state.Integrations["opencode"].CurrentModel)
+	if !state.RunModelUsable {
+		t.Fatal("expected cloud run model to be usable")
 	}
 }
 

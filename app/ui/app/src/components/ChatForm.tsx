@@ -25,7 +25,6 @@ import { useUser } from "@/hooks/useUser";
 import { DisplayLogin } from "@/components/DisplayLogin";
 import { ErrorEvent, Message } from "@/gotypes";
 import { useSettings } from "@/hooks/useSettings";
-import { useCloudStatus } from "@/hooks/useCloudStatus";
 import { ThinkButton } from "./ThinkButton";
 import { ErrorMessage } from "./ErrorMessage";
 import { processFiles } from "@/utils/fileValidation";
@@ -150,8 +149,6 @@ function ChatForm({
     },
     setSettings,
   } = useSettings();
-  const { cloudDisabled } = useCloudStatus();
-
   const supportsWebSearch = useHasToolsCapability(selectedModel?.model);
   // Use per-chat thinking level instead of global
   const thinkLevel: ThinkingLevel =
@@ -178,12 +175,6 @@ function ChatForm({
     webSearchEnabled,
     setSettings,
   ]);
-
-  useEffect(() => {
-    if (cloudDisabled && webSearchEnabled) {
-      setSettings({ WebSearchEnabled: false });
-    }
-  }, [cloudDisabled, webSearchEnabled, setSettings]);
 
   const removeFile = (index: number) => {
     setMessage((prev) => ({
@@ -239,14 +230,12 @@ function ChatForm({
 
   // Determine if login banner should be shown
   const shouldShowLoginBanner =
-    !cloudDisabled &&
     !isLoadingUser &&
     !isAuthenticated &&
     ((webSearchEnabled && supportsWebSearch) || selectedModel?.isCloud());
 
   // Determine which feature to highlight in the banner
   const getActiveFeatureForBanner = () => {
-    if (cloudDisabled) return null;
     if (!isAuthenticated) {
       if (loginPromptFeature) return loginPromptFeature;
       if (webSearchEnabled && selectedModel?.isCloud()) return "webSearch";
@@ -274,12 +263,11 @@ function ChatForm({
   useEffect(() => {
     if (
       isAuthenticated ||
-      cloudDisabled ||
       (!webSearchEnabled && !!selectedModel?.isCloud())
     ) {
       setLoginPromptFeature(null);
     }
-  }, [isAuthenticated, webSearchEnabled, selectedModel, cloudDisabled]);
+  }, [isAuthenticated, webSearchEnabled, selectedModel]);
 
   // When entering edit mode, populate the composition with existing data
   useEffect(() => {
@@ -471,10 +459,6 @@ function ChatForm({
   const handleSubmit = async () => {
     if (!message.content.trim() || isStreaming || isDownloading) return;
 
-    if (cloudDisabled && selectedModel?.isCloud()) {
-      return;
-    }
-
     // Check if cloud mode is enabled but user is not authenticated
     if (shouldShowLoginBanner) {
       return;
@@ -489,7 +473,7 @@ function ChatForm({
     );
 
     const useWebSearch =
-      supportsWebSearch && webSearchEnabled && !cloudDisabled;
+      supportsWebSearch && webSearchEnabled;
     const useThink = modelSupportsThinkingLevels
       ? thinkLevel
       : supportsThinkToggling
@@ -910,7 +894,7 @@ function ChatForm({
                 )}
                 <WebSearchButton
                   ref={webSearchButtonRef}
-                  isVisible={supportsWebSearch && cloudDisabled === false}
+                  isVisible={supportsWebSearch}
                   isActive={webSearchEnabled}
                   onToggle={() => {
                     if (!webSearchEnabled && !isAuthenticated) {
@@ -951,7 +935,6 @@ function ChatForm({
                 !isDownloading &&
                 (!message.content.trim() ||
                   shouldShowLoginBanner ||
-                  (cloudDisabled && selectedModel?.isCloud()) ||
                   message.fileErrors.length > 0)
               }
               className={`flex items-center justify-center h-9 w-9 rounded-full disabled:cursor-default cursor-pointer bg-black text-white dark:bg-white dark:text-black disabled:opacity-10 focus:outline-none focus:ring-2 focus:ring-blue-500`}

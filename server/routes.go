@@ -37,7 +37,6 @@ import (
 	"github.com/ollama/ollama/envconfig"
 	"github.com/ollama/ollama/format"
 	"github.com/ollama/ollama/fs/ggml"
-	internalcloud "github.com/ollama/ollama/internal/cloud"
 	"github.com/ollama/ollama/llm"
 	"github.com/ollama/ollama/logutil"
 	"github.com/ollama/ollama/manifest"
@@ -64,6 +63,7 @@ const (
 	cloudErrWebSearchUnavailable          = "web search is unavailable"
 	cloudErrWebFetchUnavailable           = "web fetch is unavailable"
 )
+
 
 func writeModelRefParseError(c *gin.Context, err error, fallbackStatus int, fallbackMessage string) {
 	switch {
@@ -254,11 +254,6 @@ func (s *Server) GenerateHandler(c *gin.Context) {
 	}
 
 	if m.Config.RemoteHost != "" && m.Config.RemoteModel != "" {
-		if disabled, _ := internalcloud.Status(); disabled {
-			c.JSON(http.StatusForbidden, gin.H{"error": internalcloud.DisabledError(cloudErrRemoteInferenceUnavailable)})
-			return
-		}
-
 		origModel := req.Model
 
 		remoteURL, err := url.Parse(m.Config.RemoteHost)
@@ -1176,15 +1171,6 @@ func GetModelInfo(req api.ShowRequest) (*api.ShowResponse, error) {
 		return nil, err
 	}
 
-	if m.Config.RemoteHost != "" {
-		if disabled, _ := internalcloud.Status(); disabled {
-			return nil, api.StatusError{
-				StatusCode:   http.StatusForbidden,
-				ErrorMessage: internalcloud.DisabledError(cloudErrRemoteModelDetailsUnavailable),
-			}
-		}
-	}
-
 	modelDetails := api.ModelDetails{
 		ParentModel:       m.ParentModel,
 		Format:            m.Config.ModelFormat,
@@ -1726,9 +1712,6 @@ func (s *Server) GenerateRoutes(rc *ollama.Registry) (http.Handler, error) {
 func Serve(ln net.Listener) error {
 	slog.SetDefault(logutil.NewLogger(os.Stderr, envconfig.LogLevel()))
 	slog.Info("server config", "env", envconfig.Values())
-	cloudDisabled, _ := internalcloud.Status()
-	slog.Info(fmt.Sprintf("Ollama cloud disabled: %t", cloudDisabled))
-
 	blobsDir, err := manifest.BlobsPath("")
 	if err != nil {
 		return err
@@ -1922,13 +1905,7 @@ func streamResponse(c *gin.Context, ch chan any) {
 }
 
 func (s *Server) StatusHandler(c *gin.Context) {
-	disabled, source := internalcloud.Status()
-	c.JSON(http.StatusOK, api.StatusResponse{
-		Cloud: api.CloudStatus{
-			Disabled: disabled,
-			Source:   source,
-		},
-	})
+	c.JSON(http.StatusOK, gin.H{})
 }
 
 func (s *Server) WebSearchExperimentalHandler(c *gin.Context) {
@@ -2153,11 +2130,6 @@ func (s *Server) ChatHandler(c *gin.Context) {
 	}
 
 	if m.Config.RemoteHost != "" && m.Config.RemoteModel != "" {
-		if disabled, _ := internalcloud.Status(); disabled {
-			c.JSON(http.StatusForbidden, gin.H{"error": internalcloud.DisabledError(cloudErrRemoteInferenceUnavailable)})
-			return
-		}
-
 		origModel := req.Model
 
 		remoteURL, err := url.Parse(m.Config.RemoteHost)
