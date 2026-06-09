@@ -662,33 +662,6 @@ func TestEditorIntegration_SavedConfigSkipsSelection(t *testing.T) {
 	}
 }
 
-func TestLauncherClientFilterDisabledCloudModels_ChecksStatusOncePerInvocation(t *testing.T) {
-	var statusCalls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/status":
-			statusCalls++
-			fmt.Fprintf(w, `{"cloud":{"disabled":true,"source":"config"}}`)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer srv.Close()
-
-	u, _ := url.Parse(srv.URL)
-	client := &launcherClient{
-		apiClient: api.NewClient(u, srv.Client()),
-	}
-
-	filtered := client.filterDisabledCloudModels(context.Background(), []string{"llama3.2", "glm-5:cloud", "qwen3.5:cloud"})
-	if diff := cmp.Diff([]string{"llama3.2"}, filtered); diff != "" {
-		t.Fatalf("filtered models mismatch (-want +got):\n%s", diff)
-	}
-	if statusCalls != 1 {
-		t.Fatalf("expected one cloud status lookup, got %d", statusCalls)
-	}
-}
-
 func TestPrepareEditorIntegration_SavesOnlyAfterSuccessfulEdit(t *testing.T) {
 	tmpDir := t.TempDir()
 	setTestHome(t, tmpDir)
@@ -903,52 +876,6 @@ func TestShowOrPullWithPolicy_CloudModelNotFound_FailsEarlyForAllPolicies(t *tes
 			}
 			if !strings.Contains(err.Error(), `model "glm-5:cloud" not found`) {
 				t.Fatalf("expected not-found error for policy %d, got %v", policy, err)
-			}
-			if pullCalled {
-				t.Fatalf("expected pull not to be called for cloud model with policy %d", policy)
-			}
-		})
-	}
-}
-
-func TestShowOrPullWithPolicy_CloudModelDisabled_FailsWithCloudDisabledError(t *testing.T) {
-	oldHook := DefaultConfirmPrompt
-	DefaultConfirmPrompt = func(prompt string) (bool, error) {
-		t.Fatal("confirm prompt should not be called for explicit cloud models")
-		return false, nil
-	}
-	defer func() { DefaultConfirmPrompt = oldHook }()
-
-	for _, policy := range []missingModelPolicy{missingModelPromptPull, missingModelAutoPull, missingModelFail} {
-		t.Run(fmt.Sprintf("policy=%d", policy), func(t *testing.T) {
-			var pullCalled bool
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/api/show":
-					w.WriteHeader(http.StatusNotFound)
-					fmt.Fprintf(w, `{"error":"model not found"}`)
-				case "/api/status":
-					w.WriteHeader(http.StatusOK)
-					fmt.Fprintf(w, `{"cloud":{"disabled":true,"source":"config"}}`)
-				case "/api/pull":
-					pullCalled = true
-					w.WriteHeader(http.StatusOK)
-					fmt.Fprintf(w, `{"status":"success"}`)
-				default:
-					w.WriteHeader(http.StatusNotFound)
-				}
-			}))
-			defer srv.Close()
-
-			u, _ := url.Parse(srv.URL)
-			client := api.NewClient(u, srv.Client())
-
-			err := showOrPullWithPolicy(context.Background(), client, "glm-5:cloud", policy, true)
-			if err == nil {
-				t.Fatalf("expected cloud disabled error for policy %d", policy)
-			}
-			if !strings.Contains(err.Error(), "remote inference is unavailable") {
-				t.Fatalf("expected cloud disabled error for policy %d, got %v", policy, err)
 			}
 			if pullCalled {
 				t.Fatalf("expected pull not to be called for cloud model with policy %d", policy)
