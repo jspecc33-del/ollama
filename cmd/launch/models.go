@@ -15,7 +15,6 @@ import (
 	"github.com/ollama/ollama/api"
 	"github.com/ollama/ollama/cmd/config"
 	"github.com/ollama/ollama/cmd/internal/fileutil"
-	internalcloud "github.com/ollama/ollama/internal/cloud"
 	"github.com/ollama/ollama/internal/modelref"
 	"github.com/ollama/ollama/progress"
 )
@@ -113,10 +112,6 @@ func ensureAuth(ctx context.Context, client *api.Client, cloudModels map[string]
 	if len(selectedCloudModels) == 0 {
 		return nil
 	}
-	if disabled, known := cloudStatusDisabled(ctx, client); known && disabled {
-		return errors.New(internalcloud.DisabledError("remote inference is unavailable"))
-	}
-
 	user, err := client.Whoami(ctx)
 	if err == nil && user != nil && user.Name != "" {
 		return nil
@@ -193,9 +188,6 @@ func showOrPullWithPolicy(ctx context.Context, client *api.Client, model string,
 	}
 
 	if isCloudModel {
-		if disabled, known := cloudStatusDisabled(ctx, client); known && disabled {
-			return errors.New(internalcloud.DisabledError("remote inference is unavailable"))
-		}
 		return fmt.Errorf("model %q not found", model)
 	}
 
@@ -430,18 +422,6 @@ func isCloudModel(ctx context.Context, client *api.Client, name string) bool {
 	return resp.RemoteModel != ""
 }
 
-// cloudStatusDisabled returns whether cloud usage is currently disabled.
-func cloudStatusDisabled(ctx context.Context, client *api.Client) (disabled bool, known bool) {
-	status, err := client.CloudStatusExperimental(ctx)
-	if err != nil {
-		var statusErr api.StatusError
-		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
-			return false, false
-		}
-		return false, false
-	}
-	return status.Cloud.Disabled, true
-}
 
 // TODO(parthsareen): this duplicates the pull progress UI in cmd.PullHandler.
 // Move the shared pull rendering to a small utility once the package boundary settles.

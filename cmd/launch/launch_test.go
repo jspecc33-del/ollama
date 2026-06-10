@@ -141,7 +141,7 @@ func TestDefaultLaunchPolicy(t *testing.T) {
 	}
 }
 
-func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
+func TestBuildLauncherState_InstalledAndCloudEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	setLaunchTestHome(t, tmpDir)
 
@@ -164,7 +164,7 @@ func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
 		case "/api/tags":
 			fmt.Fprint(w, `{"models":[{"name":"llama3.2"}]}`)
 		case "/api/status":
-			fmt.Fprint(w, `{"cloud":{"disabled":true,"source":"config"}}`)
+			fmt.Fprint(w, `{}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -183,17 +183,8 @@ func TestBuildLauncherState_InstalledAndCloudDisabled(t *testing.T) {
 	if state.Integrations["claude"].Installed {
 		t.Fatal("expected claude to be marked not installed")
 	}
-	if state.RunModelUsable {
-		t.Fatal("expected saved cloud run model to be unusable when cloud is disabled")
-	}
-	if state.Integrations["claude"].ModelUsable {
-		t.Fatal("expected claude cloud config to be unusable when cloud is disabled")
-	}
-	if !state.Integrations["opencode"].ModelUsable {
-		t.Fatal("expected editor config with a remaining local model to stay usable")
-	}
-	if state.Integrations["opencode"].CurrentModel != "llama3.2" {
-		t.Fatalf("expected editor current model to fall back to remaining local model, got %q", state.Integrations["opencode"].CurrentModel)
+	if !state.RunModelUsable {
+		t.Fatal("expected cloud run model to be usable")
 	}
 }
 
@@ -784,51 +775,6 @@ func TestLaunchIntegration_EditorModelOverridePreservesExtras(t *testing.T) {
 	}
 	if editor.ranModel != "qwen3:8b" {
 		t.Fatalf("expected override model to launch first, got %q", editor.ranModel)
-	}
-}
-
-func TestLaunchIntegration_EditorCloudDisabledFallsBackToSelector(t *testing.T) {
-	tmpDir := t.TempDir()
-	setLaunchTestHome(t, tmpDir)
-	withLauncherHooks(t)
-
-	binDir := t.TempDir()
-	writeFakeBinary(t, binDir, "droid")
-	t.Setenv("PATH", binDir)
-
-	editor := &launcherEditorRunner{}
-	withIntegrationOverride(t, "droid", editor)
-
-	if err := config.SaveIntegration("droid", []string{"glm-5:cloud"}); err != nil {
-		t.Fatalf("failed to seed config: %v", err)
-	}
-
-	var multiCalled bool
-	DefaultMultiSelector = func(title string, items []ModelItem, preChecked []string) ([]string, error) {
-		multiCalled = true
-		return []string{"llama3.2"}, nil
-	}
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/status":
-			fmt.Fprint(w, `{"cloud":{"disabled":true,"source":"config"}}`)
-		case "/api/tags":
-			fmt.Fprint(w, `{"models":[{"name":"llama3.2"}]}`)
-		case "/api/show":
-			fmt.Fprint(w, `{"model":"llama3.2"}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-	t.Setenv("OLLAMA_HOST", srv.URL)
-
-	if err := LaunchIntegration(context.Background(), IntegrationLaunchRequest{Name: "droid"}); err != nil {
-		t.Fatalf("LaunchIntegration returned error: %v", err)
-	}
-	if !multiCalled {
-		t.Fatal("expected editor flow to reopen selector when cloud-only config is unusable")
 	}
 }
 

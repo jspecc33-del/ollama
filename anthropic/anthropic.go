@@ -18,7 +18,6 @@ import (
 
 	"github.com/ollama/ollama/api"
 	"github.com/ollama/ollama/auth"
-	internalcloud "github.com/ollama/ollama/internal/cloud"
 	"github.com/ollama/ollama/logutil"
 )
 
@@ -1133,11 +1132,6 @@ type OllamaWebSearchResponse struct {
 var WebSearchEndpoint = "https://ollama.com/api/web_search"
 
 func WebSearch(ctx context.Context, query string, maxResults int) (*OllamaWebSearchResponse, error) {
-	if internalcloud.Disabled() {
-		logutil.TraceContext(ctx, "anthropic: web search blocked", "reason", "cloud_disabled")
-		return nil, errors.New(internalcloud.DisabledError("web search is unavailable"))
-	}
-
 	if maxResults <= 0 {
 		maxResults = 5
 	}

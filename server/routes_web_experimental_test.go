@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	internalcloud "github.com/ollama/ollama/internal/cloud"
 	"github.com/ollama/ollama/version"
 )
 
@@ -167,69 +166,6 @@ func TestExperimentalWebEndpointsMissingBody(t *testing.T) {
 	}
 }
 
-func TestExperimentalWebEndpointsCloudDisabled(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	setTestHome(t, t.TempDir())
-	t.Setenv("OLLAMA_NO_CLOUD", "1")
-
-	s := &Server{}
-	router, err := s.GenerateRoutes(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	local := httptest.NewServer(router)
-	defer local.Close()
-
-	tests := []struct {
-		name      string
-		path      string
-		request   string
-		operation string
-	}{
-		{
-			name:      "web_search",
-			path:      "/api/experimental/web_search",
-			request:   `{"query":"latest ollama release"}`,
-			operation: cloudErrWebSearchUnavailable,
-		},
-		{
-			name:      "web_fetch",
-			path:      "/api/experimental/web_fetch",
-			request:   `{"url":"https://ollama.com"}`,
-			operation: cloudErrWebFetchUnavailable,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, local.URL+tt.path, bytes.NewBufferString(tt.request))
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Content-Type", "application/json")
-
-			resp, err := local.Client().Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-
-			body, _ := io.ReadAll(resp.Body)
-			if resp.StatusCode != http.StatusForbidden {
-				t.Fatalf("expected status 403, got %d (%s)", resp.StatusCode, string(body))
-			}
-
-			var got map[string]string
-			if err := json.Unmarshal(body, &got); err != nil {
-				t.Fatalf("expected json error body, got: %q", string(body))
-			}
-			if got["error"] != internalcloud.DisabledError(tt.operation) {
-				t.Fatalf("unexpected error message: %q", got["error"])
-			}
-		})
-	}
-}
 
 func TestExperimentalWebEndpointSigningFailureReturnsUnauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)

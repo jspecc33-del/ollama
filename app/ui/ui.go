@@ -1482,37 +1482,19 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-func (s *Server) cloudSetting(w http.ResponseWriter, r *http.Request) error {
-	var req struct {
-		Enabled bool `json:"enabled"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return fmt.Errorf("invalid request body: %w", err)
-	}
-
-	if err := s.Store.SetCloudEnabled(req.Enabled); err != nil {
-		return fmt.Errorf("failed to persist cloud setting: %w", err)
-	}
-
-	s.Restart()
-
-	return s.writeCloudStatus(w)
-}
-
-func (s *Server) getCloudSetting(w http.ResponseWriter, r *http.Request) error {
-	return s.writeCloudStatus(w)
-}
-
-func (s *Server) writeCloudStatus(w http.ResponseWriter) error {
-	disabled, source, err := s.Store.CloudStatus()
-	if err != nil {
-		return fmt.Errorf("failed to load cloud status: %w", err)
-	}
-
+func (s *Server) cloudSetting(w http.ResponseWriter, _ *http.Request) error {
 	w.Header().Set("Content-Type", "application/json")
 	return json.NewEncoder(w).Encode(map[string]any{
-		"disabled": disabled,
-		"source":   source,
+		"disabled": false,
+		"source":   "none",
+	})
+}
+
+func (s *Server) getCloudSetting(w http.ResponseWriter, _ *http.Request) error {
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(map[string]any{
+		"disabled": false,
+		"source":   "none",
 	})
 }
 

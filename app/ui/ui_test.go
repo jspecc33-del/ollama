@@ -119,82 +119,32 @@ func TestHandlePostApiSettings(t *testing.T) {
 }
 
 func TestHandlePostApiCloudSetting(t *testing.T) {
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-	t.Setenv("OLLAMA_NO_CLOUD", "")
-
-	testStore := &store.Store{
-		DBPath: filepath.Join(t.TempDir(), "db.sqlite"),
-	}
-	defer testStore.Close()
-
-	restartCount := 0
 	server := &Server{
-		Store: testStore,
-		Restart: func() {
-			restartCount++
-		},
+		Restart: func() {},
 	}
 
-	for _, tc := range []struct {
-		name        string
-		body        string
-		wantEnabled bool
-	}{
-		{name: "disable cloud", body: `{"enabled": false}`, wantEnabled: false},
-		{name: "enable cloud", body: `{"enabled": true}`, wantEnabled: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest("POST", "/api/v1/cloud", bytes.NewBufferString(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			rr := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/v1/cloud", bytes.NewBufferString(`{"enabled": true}`))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
 
-			if err := server.cloudSetting(rr, req); err != nil {
-				t.Fatalf("cloudSetting() error = %v", err)
-			}
-			if rr.Code != http.StatusOK {
-				t.Fatalf("cloudSetting() status = %d, want %d", rr.Code, http.StatusOK)
-			}
-
-			var got map[string]any
-			if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
-				t.Fatalf("cloudSetting() invalid response JSON: %v", err)
-			}
-			if got["disabled"] != !tc.wantEnabled {
-				t.Fatalf("response disabled = %v, want %v", got["disabled"], !tc.wantEnabled)
-			}
-
-			disabled, err := testStore.CloudDisabled()
-			if err != nil {
-				t.Fatalf("CloudDisabled() error = %v", err)
-			}
-			if gotEnabled := !disabled; gotEnabled != tc.wantEnabled {
-				t.Fatalf("cloud enabled = %v, want %v", gotEnabled, tc.wantEnabled)
-			}
-		})
+	if err := server.cloudSetting(rr, req); err != nil {
+		t.Fatalf("cloudSetting() error = %v", err)
+	}
+	if rr.Code != http.StatusOK {
+		t.Fatalf("cloudSetting() status = %d, want %d", rr.Code, http.StatusOK)
 	}
 
-	if restartCount != 2 {
-		t.Fatalf("Restart called %d times, want 2", restartCount)
+	var got map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("cloudSetting() invalid response JSON: %v", err)
+	}
+	if got["disabled"] != false {
+		t.Fatalf("response disabled = %v, want false", got["disabled"])
 	}
 }
 
 func TestHandleGetApiCloudSetting(t *testing.T) {
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-	t.Setenv("OLLAMA_NO_CLOUD", "")
-
-	testStore := &store.Store{
-		DBPath: filepath.Join(t.TempDir(), "db.sqlite"),
-	}
-	defer testStore.Close()
-
-	if err := testStore.SetCloudEnabled(false); err != nil {
-		t.Fatalf("SetCloudEnabled(false) error = %v", err)
-	}
-
 	server := &Server{
-		Store:   testStore,
 		Restart: func() {},
 	}
 
@@ -211,11 +161,11 @@ func TestHandleGetApiCloudSetting(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
 		t.Fatalf("getCloudSetting() invalid response JSON: %v", err)
 	}
-	if got["disabled"] != true {
-		t.Fatalf("response disabled = %v, want true", got["disabled"])
+	if got["disabled"] != false {
+		t.Fatalf("response disabled = %v, want false", got["disabled"])
 	}
-	if got["source"] != "config" {
-		t.Fatalf("response source = %v, want config", got["source"])
+	if got["source"] != "none" {
+		t.Fatalf("response source = %v, want none", got["source"])
 	}
 }
 

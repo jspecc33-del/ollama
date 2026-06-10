@@ -224,14 +224,6 @@ Examples:
 				return nil
 			}
 
-			if modelFlag != "" && isCloudModelName(modelFlag) {
-				if client, err := api.ClientFromEnvironment(); err == nil {
-					if disabled, _ := cloudStatusDisabled(cmd.Context(), client); disabled {
-						fmt.Fprintf(os.Stderr, "Warning: ignoring --model %s because cloud is disabled\n", modelFlag)
-						modelFlag = ""
-					}
-				}
-			}
 
 			headlessYes := yesFlag && !isInteractiveSession()
 			err := LaunchIntegration(cmd.Context(), IntegrationLaunchRequest{
@@ -562,12 +554,7 @@ func (c *launcherClient) loadSelectableModels(ctx context.Context, preChecked []
 		return nil, nil, err
 	}
 
-	cloudDisabled, _ := cloudStatusDisabled(ctx, c.apiClient)
 	items, orderedChecked, _, _ := buildModelList(c.modelInventory, preChecked, current)
-	if cloudDisabled {
-		items = filterCloudItems(items)
-		orderedChecked = c.filterDisabledCloudModels(ctx, orderedChecked)
-	}
 	if len(items) == 0 {
 		return nil, nil, errors.New(emptyMessage)
 	}
@@ -617,24 +604,12 @@ func (c *launcherClient) resolveEditorLaunchModels(ctx context.Context, saved *c
 		return nil, true
 	}
 
-	models := c.filterDisabledCloudModels(ctx, saved.Models)
+	models := append([]string(nil), saved.Models...)
 	return models, len(models) == 0
 }
 
-func (c *launcherClient) filterDisabledCloudModels(ctx context.Context, models []string) []string {
-	// if connection cannot be established or there is a 404, cloud models will continue to be displayed
-	cloudDisabled, _ := cloudStatusDisabled(ctx, c.apiClient)
-	if !cloudDisabled {
-		return append([]string(nil), models...)
-	}
-
-	filtered := make([]string, 0, len(models))
-	for _, model := range models {
-		if !isCloudModelName(model) {
-			filtered = append(filtered, model)
-		}
-	}
-	return filtered
+func (c *launcherClient) filterDisabledCloudModels(_ context.Context, models []string) []string {
+	return append([]string(nil), models...)
 }
 
 func (c *launcherClient) savedModelUsable(ctx context.Context, name string) (bool, error) {
@@ -659,9 +634,7 @@ func (c *launcherClient) showBasedModelUsable(ctx context.Context, name string) 
 	}
 
 	if isCloudModelName(name) || info.RemoteModel != "" {
-		cloudDisabled, _ := cloudStatusDisabled(ctx, c.apiClient)
-
-		return !cloudDisabled, nil
+		return true, nil
 	}
 
 	return true, nil
@@ -672,8 +645,7 @@ func (c *launcherClient) singleModelUsable(ctx context.Context, name string) boo
 		return false
 	}
 	if isCloudModelName(name) {
-		cloudDisabled, _ := cloudStatusDisabled(ctx, c.apiClient)
-		return !cloudDisabled
+		return true
 	}
 	return c.hasLocalModel(name)
 }
@@ -708,10 +680,6 @@ func (c *launcherClient) loadModelInventoryOnce(ctx context.Context) error {
 		})
 	}
 
-	cloudDisabled, _ := cloudStatusDisabled(ctx, c.apiClient)
-	if cloudDisabled {
-		c.modelInventory = filterCloudModels(c.modelInventory)
-	}
 	c.inventoryLoaded = true
 	return nil
 }

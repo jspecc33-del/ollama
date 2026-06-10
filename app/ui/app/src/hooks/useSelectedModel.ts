@@ -7,7 +7,6 @@ import { Model } from "@/gotypes";
 import { FEATURED_MODELS } from "@/utils/mergeModels";
 import { getTotalVRAM } from "@/utils/vram.ts";
 import { getInferenceCompute } from "@/api";
-import { useCloudStatus } from "./useCloudStatus";
 
 export function recommendDefaultModel(totalVRAM: number): string {
   const vram = Math.max(0, Number(totalVRAM) || 0);
@@ -23,7 +22,6 @@ export function recommendDefaultModel(totalVRAM: number): string {
 export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
   const { settings, setSettings } = useSettings();
   const { data: models = [], isLoading } = useModels(searchQuery || "");
-  const { cloudDisabled } = useCloudStatus();
   const { data: chatData, isLoading: isChatLoading } = useChat(
     currentChatId && currentChatId !== "new" ? currentChatId : "",
   );
@@ -50,17 +48,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
   const restoredChatRef = useRef<string | null>(null);
 
   const selectedModel: Model | null = useMemo(() => {
-    // If cloud is disabled and selected model ends with cloud, switch to a local default.
-    if (cloudDisabled && settings.selectedModel?.endsWith("cloud")) {
-      return (
-        models.find((m) => m.model === recommendedModel) ||
-        models.find((m) => !m.isCloud()) ||
-        models.find((m) => m.digest === undefined || m.digest === "") ||
-        models[0] ||
-        null
-      );
-    }
-
     // Migration logic: if turboEnabled is true and selectedModel is a base model,
     // migrate to the cloud version and disable turboEnabled permanently
     // TODO: remove this logic in a future release
@@ -71,7 +58,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
       "qwen3-coder:480b",
     ];
     const shouldMigrate =
-      !cloudDisabled &&
       settings.turboEnabled &&
       baseModelsToMigrate.includes(settings.selectedModel);
 
@@ -102,7 +88,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
   }, [
     models,
     settings.selectedModel,
-    cloudDisabled,
     recommendedModel,
   ]);
 
@@ -110,15 +95,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
     if (!selectedModel) return;
 
     if (
-      cloudDisabled &&
-      settings.selectedModel?.endsWith("cloud") &&
-      selectedModel.model !== settings.selectedModel
-    ) {
-      setSettings({ SelectedModel: selectedModel.model });
-    }
-
-    if (
-      !cloudDisabled &&
       settings.turboEnabled &&
       selectedModel.model !== settings.selectedModel
     ) {
@@ -126,7 +102,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
     }
   }, [
     selectedModel,
-    cloudDisabled,
     settings.selectedModel,
   ]);
 
@@ -181,9 +156,7 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
 
     const defaultModel =
       models.find((m) => m.model === recommendedModel) ||
-      (cloudDisabled
-        ? models.find((m) => !m.isCloud())
-        : models.find((m) => m.isCloud())) ||
+      models.find((m) => m.isCloud()) ||
       models.find((m) => m.digest === undefined || m.digest === "") ||
       models[0];
 
@@ -195,7 +168,6 @@ export function useSelectedModel(currentChatId?: string, searchQuery?: string) {
     inferenceComputes.length,
     models.length,
     settings.selectedModel,
-    cloudDisabled,
   ]);
 
   // Add the selected model to the models list if it's not already there
